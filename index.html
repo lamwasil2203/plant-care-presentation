@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Plant Care Monitor</title>
+<meta name="claude:search" content="Project report website for an ESP32 smart plant care monitor that reads soil moisture, light and water level, logs to Adafruit IO and waters the plant automatically. Opens with an interactive potted-plant simulator where you change sunlight, soil and tank level and watch the plant thrive or wilt. Also covers motivation, system architecture, components, wiring, results, references and team. An IoT course project page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a cheerful project poster with real engineering underneath
+   IDEA a greenhouse bench where the plant itself is the instrument panel
+   PICTURE a live potted snake plant wired to the ESP32, tank and pump; it wilts or thrives as you move the controls
+   COLOUR deep greenhouse green ground, leaf lime, water blue, sun yellow, terracotta for warnings
+   TYPE Unbounded display + Figtree text
+   LAYOUT laptop: title across the top, plant scene left, controls and log right; phone: title, plant, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1510);--ink:light-dark(#10231a,#e4f0e7);--muted:light-dark(#46604f,#a3b9ab);--field:light-dark(#e9f4df,#12241a);--line:light-dark(#cbdfc0,#28432f);--card:light-dark(#ffffff,#10201a);--deep:#0d3324;--deep2:#164a33;--lime:#c3ea4f;--leaf:#2e7d3f;--water:#2f8fe0;--sun:#ffbf2e;--clay:#d0613a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+a{color:inherit;text-underline-offset:3px}
+h1,h2,h3{font-family:Unbounded,Figtree,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0}
+h2{font-size:clamp(30px,4.4vw,48px);font-weight:700;max-width:18ch}
+h3{font-size:20px;font-weight:600}
+p{margin:0 0 1em;max-width:66ch}
+.band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{font-size:19px;color:var(--muted)}
+.field{background:var(--field)}
+.scroll{overflow-x:auto}
+/* nav */
+nav{position:sticky;top:0;z-index:10;background:var(--deep);color:#eaf6e4;border-bottom:1px solid #ffffff1a}
+nav .wrap{display:flex;align-items:center;gap:20px;padding:10px max(5vw,16px)}
+nav b{font-family:Unbounded,sans-serif;font-size:15px;white-space:nowrap;display:flex;gap:8px;align-items:center}
+nav ul{display:flex;gap:4px;list-style:none;margin:0 0 0 auto;padding:0;overflow-x:auto;scrollbar-width:none}
+nav li{flex:none}
+nav a{display:block;padding:8px 12px;border-radius:99px;text-decoration:none;font-size:15px;white-space:nowrap;color:#cfe3d4}
+nav a:hover{background:#ffffff14;color:#fff}
+nav a.on{background:var(--lime);color:var(--deep)}
+/* hero */
+.hero{background:var(--deep);color:#eef7ea}
+.hero h1{font-size:clamp(36px,5.6vw,64px);font-weight:700;max-width:14ch}
+.hero .top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin-bottom:28px}
+.hero .top p{color:#c4dccb;margin:0}
+.course{font-size:15px;color:#9fc2aa!important;margin-top:14px!important}
+.sim{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px}
+.fig{position:relative;min-height:460px;border-radius:20px;overflow:hidden;background:#cfe9f7}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.mood{position:absolute;left:16px;top:14px;background:#0d3324e6;color:#fff;padding:8px 14px;border-radius:12px;font-family:Unbounded,sans-serif;font-size:18px}
+.mood small{display:block;font-family:Figtree,sans-serif;font-size:14px;color:#c4dccb}
+.vid{margin-top:32px}
+.vid h3{margin-bottom:14px;color:#eef7ea}
+.video{position:relative;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:var(--deep2);border:2px dashed #ffffff33;display:grid;place-items:center;text-align:center;color:#c4dccb;padding:16px}
+.video.has{border:0;padding:0;background:#000}
+.video iframe,.video video{position:absolute;inset:0;width:100%;height:100%;border:0}
+.video .ph svg{width:64px;height:64px;margin:0 auto 10px;display:block}
+.video .ph b{display:block;font-family:Unbounded,sans-serif;font-size:20px;color:#eef7ea;margin-bottom:4px}
+.panel{background:var(--deep2);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.ctl label{font-weight:600;font-size:15px}
+.ctl output{font-variant-numeric:tabular-nums;font-size:15px;color:#c4dccb}
+input[type=range]{width:100%;height:32px;margin:2px 0 0;accent-color:var(--lime);cursor:pointer}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:14px;font-weight:700;white-space:nowrap;background:var(--lime);color:#173018}
+.chip.warn{background:var(--sun);color:#3a2800}
+.chip.bad{background:var(--clay);color:#fff}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+button{font:600 15px Figtree,sans-serif;min-height:44px;border-radius:12px;border:0;padding:8px 12px;cursor:pointer;background:#ffffff1a;color:#fff}
+button:hover{background:#ffffff2e}
+button:active{transform:translateY(1px)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button.go{background:var(--lime);color:var(--deep)}
+button:disabled{opacity:.5;cursor:wait}
+.switch{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer}
+.switch input{width:46px;height:26px;appearance:none;background:#ffffff33;border-radius:99px;position:relative;cursor:pointer;margin:0;transition:background .2s}
+.switch input::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s}
+.switch input:checked{background:var(--lime)}
+.switch input:checked::after{left:23px}
+.health{height:12px;border-radius:99px;background:#ffffff22;overflow:hidden}
+.health i{display:block;height:100%;background:var(--lime);transition:width .4s,background .4s}
+.log{background:#06170f;color:#bfe8c9;font:13px/1.55 ui-monospace,Menlo,monospace;border-radius:12px;padding:10px 12px;height:150px;overflow:auto;white-space:pre-wrap;margin:0}
+.log .p{color:#7cc4ff}.log .w{color:#ffcf66}
+/* motivation */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:32px 56px;align-items:start}
+.stat{font-family:Unbounded,sans-serif;font-size:clamp(56px,8vw,96px);font-weight:700;line-height:1;color:var(--leaf)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:36px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:8px}
+.card h3{font-size:18px}
+.card p{font-size:16px;color:var(--muted);margin:0;flex:1}
+.card .by{font-size:14px;font-weight:700;color:var(--leaf)}
+.card button{background:var(--deep);color:#fff;align-self:flex-start}
+.card a.btn{font-weight:600;font-size:15px}
+/* system */
+.route{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:36px 0 12px}
+.track{position:absolute;left:8%;right:8%;top:38px;height:4px;background:var(--line);border-radius:4px}
+.token{position:absolute;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--water);box-shadow:0 0 0 5px color-mix(in srgb,var(--water) 25%,transparent);animation:ride 6s linear infinite}
+@keyframes ride{from{left:0}to{left:calc(100% - 16px)}}
+.stn{position:relative;text-align:center;background:none;color:var(--ink);padding:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+.stn:hover{background:none}
+.stn .ico{width:80px;height:80px;border-radius:50%;background:var(--card);border:3px solid var(--line);display:grid;place-items:center;transition:border-color .2s,transform .2s}
+.stn .ico svg{width:40px;height:40px}
+.stn.on .ico{border-color:var(--leaf);transform:scale(1.08);background:var(--field)}
+.stn span{font-weight:700;font-size:15px}
+.detail{background:var(--field);border-radius:18px;padding:20px 22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 32px}
+.detail h3{grid-column:1/-1}
+.detail p{margin:0}
+.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.side div{border:1px dashed var(--line);border-radius:16px;padding:14px 18px}
+.side p{margin:0;color:var(--muted);font-size:16px}
+.sub{margin-top:64px}
+.hw{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px 40px;align-items:center;margin-top:28px}
+.hwimg{background:#fff;border:1px solid var(--line);padding:12px;border-radius:18px}
+.hwimg:hover{background:#fff}
+.hwimg img{border-radius:8px;width:100%}
+.hwlist{list-style:none;padding:0;margin:0;display:grid;gap:0}
+.hwlist li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:16px}
+#lb img[src$=".png"]{background:#fff;padding:12px}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--muted);font-weight:600}
+td:first-child{font-weight:700}
+.pins{display:grid;gap:10px;margin-top:20px}
+.pin{display:grid;grid-template-columns:180px minmax(0,1fr);gap:12px;align-items:center;padding:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.pin b{font-size:16px}
+.pin div{display:flex;flex-wrap:wrap;gap:6px}
+.pin i{font-style:normal;font-size:14px;font-weight:600;padding:3px 10px;border-radius:8px;white-space:nowrap;border:1px solid}
+.an{color:#1d6fb8;border-color:#9cc8ef;background:#e6f2fc}
+.i2c{color:#2b6a33;border-color:#a9d6a3;background:#ecf8e7}
+.spi{color:#8a4a12;border-color:#efc394;background:#fdf1e3}
+.pw{color:#6b2d22;border-color:#f0b2a1;background:#fdece7}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;font-size:14px}
+.legend i{font-style:normal;font-weight:600;padding:3px 10px;border-radius:8px;border:1px solid}
+/* results */
+.res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:32px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.box h3{margin-bottom:6px}
+.box>p{color:var(--muted);font-size:16px}
+.scale{position:relative;margin:26px 0 6px}
+.zones{display:flex;height:30px;border-radius:8px;overflow:hidden;font-size:13px;font-weight:700}
+.zones span{display:grid;place-items:center;color:#10231a;white-space:nowrap;overflow:hidden}
+.mark{position:absolute;top:-22px;transform:translateX(-50%);font-size:13px;font-weight:700;white-space:nowrap}
+.mark::after{content:"";display:block;width:3px;height:40px;background:var(--ink);margin:2px auto 0;border-radius:2px}
+.ticks{position:relative;height:20px;font-size:13px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.ticks span{position:absolute;transform:translateX(-50%)}.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
+.rng{display:grid;grid-template-columns:120px minmax(0,1fr) 92px;gap:10px;align-items:center;margin:10px 0;font-size:15px}
+.rng .bar{position:relative;height:16px;background:var(--field);border-radius:8px}
+.rng .bar i{position:absolute;top:0;bottom:0;background:var(--water);border-radius:8px;min-width:6px}
+.rng .bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--clay)}
+.rng b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gem{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.gem div{background:var(--field);border-radius:14px;padding:14px}
+.gem b{display:block;font-family:Unbounded,sans-serif;font-size:20px;color:var(--leaf)}
+.gem small{font-size:14px;color:var(--muted)}
+.photo{border-radius:14px;width:100%;aspect-ratio:16/9;object-fit:cover;margin-top:12px}
+.shot{display:block;width:100%;padding:0;background:none;border-radius:14px;cursor:zoom-in;color:inherit;text-align:left;font-weight:400}
+.shot:hover{background:none}
+.shot img{transition:transform .3s}
+.shot:hover img{transform:scale(1.02)}
+.real{margin:28px 0 0}
+.real img{border-radius:20px;width:100%;aspect-ratio:5/4;object-fit:cover;object-position:50% 78%}
+.real figcaption,.gal figcaption{font-size:15px;color:var(--muted);margin-top:8px}
+.gal{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0 24px}
+.gal figure{margin:0}
+.gal img{border-radius:14px;width:100%;aspect-ratio:1;object-fit:cover}
+#lb{border:0;padding:0;background:none;max-width:min(92vw,1100px);max-height:92vh;color:#fff}
+#lb::backdrop{background:#06170fe6}
+#lb img{max-height:80vh;width:auto;margin:0 auto;border-radius:12px}
+#lb p{text-align:center;margin:12px auto 0;max-width:none}
+#lb button{position:fixed;top:16px;right:16px;background:var(--lime);color:var(--deep)}
+/* refs, team, contact */
+.refs{columns:2;column-gap:48px;padding-left:22px;margin:24px 0 0}
+.refs li{break-inside:avoid;margin-bottom:12px}
+.refs small{display:block;color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px}
+.mem{display:flex;gap:18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
+.av{flex:none;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font-family:Unbounded,sans-serif;font-size:24px;font-weight:700;color:var(--deep)}
+.mem h3{margin-bottom:4px}
+.mem p{margin:0;color:var(--muted);font-size:16px}
+.contact{background:var(--deep);color:#eef7ea}
+.contact .split{align-items:center}
+.contact p{color:#c4dccb}
+.contact a{color:var(--lime)}
+.cta{display:inline-block;margin-top:8px;background:var(--lime);color:var(--deep)!important;padding:12px 20px;border-radius:12px;font-weight:700;text-decoration:none}
+footer{background:#08241a;color:#9fc2aa;font-size:14px;padding:18px max(5vw,16px)}
+/* scene animation */
+.drops circle{opacity:0}
+.pour .drops circle{animation:drip .9s ease-in 2}
+.pour .drops circle:nth-child(2){animation-delay:.25s}
+.pour .drops circle:nth-child(3){animation-delay:.5s}
+@keyframes drip{0%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(30px)}}
+#led{animation:blink 2s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+#leaves g{transition:transform .5s ease}
+#leaves path{transition:fill .5s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@media(max-width:1000px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.sim,.hero .top,.split,.res,.hw{grid-template-columns:minmax(0,1fr)}.refs{columns:1}.fig{min-height:380px}}
+@media(max-width:720px){nav b span{display:none}.route{grid-template-columns:minmax(0,1fr);gap:16px}.track{left:38px;right:auto;top:20px;bottom:20px;width:4px;height:auto}.token{left:-6px!important;animation-name:rideV}.stn{flex-direction:row;text-align:left}.detail,.side,.team{grid-template-columns:minmax(0,1fr)}}
+@keyframes rideV{from{top:0}to{top:calc(100% - 16px)}}
+@media(max-width:600px){.gal{grid-template-columns:repeat(2,minmax(0,1fr))}.cards,.gem{grid-template-columns:minmax(0,1fr)}.pin{grid-template-columns:minmax(0,1fr)}.rng{grid-template-columns:96px minmax(0,1fr) 80px;font-size:14px}table{font-size:15px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-weight:600;flex:none}.stack td:first-child{font-size:17px}.stack td:first-child::before{content:none}}
+</style>
+</head>
+<body>
+
+<nav aria-label="Sections">
+  <div class="wrap">
+    <b><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22V10M12 10C12 5 8 3 3 3c0 5 3 8 9 7M12 13c0-4 3-7 9-7 0 5-3 8-9 7" fill="none" stroke="#c3ea4f" stroke-width="2.2" stroke-linecap="round"/></svg><span>Smart Plant Care Monitor</span></b>
+    <ul>
+      <li><a href="#top">Abstract</a></li>
+      <li><a href="#motivation">Motivation</a></li>
+      <li><a href="#system">System</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#references">References</a></li>
+      <li><a href="#team">Team</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </div>
+</nav>
+
+<!-- Abstract -->
+<section id="top" class="band hero">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>A plant that asks for help before it's too late</h1>
+        <p class="course">Project report for EECS E4764 Artificial Intelligence of Things, Columbia University, Fall 2026.</p>
+      </div>
+      <p>An ESP32 checks the soil, the light and the water tank every ten seconds, sends every reading to Adafruit IO, and waters the plant itself when the soil runs dry, but never from an empty tank. A camera photographs the plant and Gemini tells us what it is and what it needs. Try it below: dry out the soil, close the blinds, or leave for a week.</p>
+    </div>
+
+    <div class="sim">
+      <div class="fig" id="scene">
+        <svg viewBox="0 0 600 480" preserveAspectRatio="xMidYMax slice" role="img" aria-label="A potted snake plant wired to an ESP32 board, a soil probe, a camera and a water tank with a pump">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe4f6"/><stop offset="1" stop-color="#eaf6ee"/></linearGradient>
+            <linearGradient id="potg" x1="0" x2="1"><stop offset="0" stop-color="#d8744a"/><stop offset=".65" stop-color="#c25f36"/><stop offset="1" stop-color="#9e4826"/></linearGradient>
+            <linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#d6ecf7" stop-opacity=".35"/></linearGradient>
+          </defs>
+          <rect width="600" height="480" fill="url(#sky)"/>
+          <g id="sun" transform="translate(96 92)">
+            <g stroke="#ffbf2e" stroke-width="6" stroke-linecap="round" id="rays"></g>
+            <circle r="40" fill="#ffcf4a"/><circle r="40" fill="#ffbf2e" opacity=".5" transform="translate(6 6) scale(.8)"/>
+          </g>
+          <rect id="night" width="600" height="480" fill="#0b1a33" opacity="0"/>
+          <!-- table -->
+          <rect y="428" width="600" height="52" fill="#a7774e"/><rect y="428" width="600" height="7" fill="#c28f61"/>
+          <!-- camera on a post -->
+          <rect x="172" y="250" width="6" height="178" fill="#56636b"/>
+          <rect x="152" y="226" width="46" height="32" rx="5" fill="#26323a"/><circle cx="189" cy="242" r="9" fill="#0f171c" stroke="#7d8d96" stroke-width="2"/><circle cx="186" cy="239" r="2.5" fill="#cfe9f7"/>
+          <!-- tank + tube -->
+          <path d="M485 300 V266 Q485 252 470 252 H362 Q348 252 348 266 V282" fill="none" stroke="#7bb7d9" stroke-width="7" stroke-linecap="round"/>
+          <rect x="440" y="300" width="90" height="128" rx="12" fill="url(#glass)" stroke="#8fb8cc" stroke-width="3"/>
+          <rect id="tankWater" x="445" y="330" width="80" height="94" rx="7" fill="#2f8fe0" opacity=".8"/>
+          <rect x="448" y="306" width="8" height="114" rx="4" fill="#fff" opacity=".45"/>
+          <rect x="468" y="406" width="34" height="18" rx="4" fill="#2a3942"/>
+          <g class="drops" fill="#2f8fe0"><circle cx="348" cy="290" r="4"/><circle cx="348" cy="290" r="3.5"/><circle cx="348" cy="290" r="3"/></g>
+          <!-- pot -->
+          <path d="M226 322 L374 322 L358 428 L242 428 Z" fill="url(#potg)"/>
+          <path d="M342 322 L374 322 L358 428 L336 428 Z" fill="#000" opacity=".12"/>
+          <rect x="214" y="306" width="172" height="24" rx="6" fill="#d8744a"/><rect x="214" y="324" width="172" height="6" fill="#000" opacity=".1"/>
+          <ellipse id="soil" cx="300" cy="309" rx="80" ry="7" fill="#5a3a22"/>
+          <g id="leaves" transform="translate(300 311)"></g>
+          <!-- soil probe + wires + board -->
+          <rect x="250" y="280" width="9" height="34" rx="2" fill="#1c2a33"/><rect x="249" y="276" width="11" height="10" rx="2" fill="#3a4b55"/>
+          <path d="M254 276 C240 250 150 330 128 382" fill="none" stroke="#2b6a33" stroke-width="3"/>
+          <path d="M175 330 C160 350 150 360 146 382" fill="none" stroke="#c25f36" stroke-width="3"/>
+          <path d="M470 415 C420 440 220 440 180 410" fill="none" stroke="#1d6fb8" stroke-width="3"/>
+          <rect x="70" y="380" width="112" height="44" rx="5" fill="#1b2a23"/>
+          <rect x="90" y="390" width="34" height="24" rx="2" fill="#3b4d44"/><rect x="134" y="392" width="30" height="8" rx="2" fill="#c9b04a"/>
+          <circle cx="168" cy="414" r="5" fill="#e24a2a"/><circle id="led" cx="80" cy="388" r="3.5" fill="#7dff7a"/>
+        </svg>
+        <div class="mood" id="mood" aria-live="polite">Thriving<small>Day 12</small></div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <label class="switch"><input type="checkbox" id="mon" checked> Smart monitor</label>
+          <span class="chip" id="monChip">Watching</span>
+        </div>
+        <div class="ctl">
+          <div class="row"><label for="light">Sunlight</label><span><output id="lightV"></output> <span class="chip" id="lightS"></span></span></div>
+          <input type="range" id="light" min="0" max="1200" step="5">
+        </div>
+        <div class="ctl">
+          <div class="row"><label for="soilR">Soil moisture</label><span><output id="soilV"></output> <span class="chip" id="soilS"></span></span></div>
+          <input type="range" id="soilR" min="200" max="2000" step="10">
+        </div>
+        <div class="ctl">
+          <div class="row"><label for="tank">Water tank</label><span><output id="tankV"></output> <span class="chip" id="tankS"></span></span></div>
+          <input type="range" id="tank" min="0" max="1200" step="10">
+        </div>
+        <div>
+          <div class="row" style="font-size:15px;margin-bottom:6px"><span>Plant health</span><output id="hpV"></output></div>
+          <div class="health"><i id="hp"></i></div>
+        </div>
+        <div class="btns">
+          <button class="go" id="dayB">Skip a day</button>
+          <button id="weekB">Leave for a week</button>
+          <button id="fillB">Refill tank</button>
+          <button id="resetB">Reset</button>
+        </div>
+        <pre class="log" id="log" aria-label="Board log" aria-live="polite"></pre>
+      </div>
+    </div>
+
+    <!-- Demo video: put a YouTube link (watch, youtu.be or embed) or a file path like videos/demo.mp4 in data-src -->
+    <div class="vid">
+      <h3>Demo video</h3>
+      <div class="video" id="video" data-src=""></div>
+    </div>
+  </div>
+</section>
+
+<!-- Motivation -->
+<section id="motivation" class="band">
+  <div class="wrap">
+    <div class="split">
+      <div>
+        <div class="stat">~70%</div>
+        <p class="lead">of the world's freshwater withdrawals go to agriculture (FAO AQUASTAT). Watering on a schedule instead of on need wastes a lot of it.</p>
+        <figure class="real"><button class="shot" data-full="images/plant.jpg" data-cap="Our test plant on the windowsill, with the reservoir cup and the breadboard beside it"><img src="images/plant.jpg" alt="A leafy green plant in a blue pot on a windowsill with a city view, a water cup with tubing and a wired breadboard beside it" loading="lazy"></button><figcaption>Our test plant on the windowsill, with the reservoir cup and breadboard beside it.</figcaption></figure>
+      </div>
+      <div>
+        <h2>Plants rarely die suddenly. They signal for days, and nobody's reading.</h2>
+        <p style="margin-top:20px">Too little water, too much water, the wrong light: every one of these shows up in the soil and the air long before the leaves give up. Farmers and home growers have the same problem at different scales. Nobody can check every pot every hour, and guessing kills plants and wastes water.</p>
+        <p>We wanted a small, cheap device that measures instead of guessing, waters only when the soil is actually dry, and tells you what it's doing. The same loop works for one pot on a windowsill or a greenhouse bench.</p>
+      </div>
+    </div>
+    <h3 style="margin-top:48px">How did your last plant die?</h3>
+    <div class="cards" id="cards"></div>
+  </div>
+</section>
+
+<!-- System -->
+<section id="system" class="band field">
+  <div class="wrap">
+    <h2>From soil to screen in one loop</h2>
+    <p class="lead" style="margin-top:14px">Every ten seconds the board reads its sensors, labels each reading, uploads it and decides whether to water. Tap a stop to see what happens there.</p>
+
+    <h3 class="sub" style="margin-top:36px">Architecture</h3>
+    <div class="route" id="route"><div class="track"><div class="token"></div></div></div>
+    <div class="detail" id="detail" aria-live="polite"></div>
+    <div class="side">
+      <div><h3>No Wi-Fi? Keep logging</h3><p>Readings go to <code>light_log.csv</code>, <code>water_log.csv</code> and <code>soil_log.csv</code> on the board. It retries Wi-Fi every 30 seconds, then uploads again on its own.</p></div>
+      <div><h3>Relay and pump</h3><p>Waters for 2 seconds when the soil is Dry, never when the tank reads Low, then waits 5 minutes so the water can soak in.</p></div>
+    </div>
+
+    <div class="hw">
+      <button class="shot hwimg" data-full="images/hardware_diagram.png" data-cap="Hardware block diagram: everything connects to the ESP32; the soil sensor lives in the plant's pot, the water level sensor and pump in the reservoir"><img src="images/hardware_diagram.png" alt="Block diagram: battery, camera, light sensor, relay, soil sensor and water level sensor all wired to the ESP32; the relay drives the water pump; the soil sensor sits inside the plant, the water level sensor and pump inside the water reservoir" loading="lazy"></button>
+      <div>
+        <h3>How the hardware fits together</h3>
+        <p style="margin-top:10px">Everything is wired to the ESP32. Two parts live in the plant's world and two in the water's.</p>
+        <ul class="hwlist">
+          <li><b>Battery</b>The USB power bank powers the board.</li>
+          <li><b>Light sensor</b>Analog input on A3.</li>
+          <li><b>Camera</b>SPI for the photo, I2C for its settings.</li>
+          <li><b>Plant</b>The soil sensor sits in the pot and talks over I2C.</li>
+          <li><b>Water</b>The level sensor and the pump sit in the reservoir.</li>
+          <li><b>Relay</b>Lets a 3.3 V pin switch the pump’s own 5 V supply.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3 class="sub">Technical components</h3>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Part</th><th>Connected to</th><th>Job</th><th>What we learned</th></tr></thead>
+        <tbody id="parts"></tbody>
+      </table>
+    </div>
+
+    <h3 class="sub">Prototype</h3>
+    <p style="margin-top:10px">Everything runs on one Adafruit HUZZAH32 ESP32 Feather V2 under MicroPython, flashed and debugged with <code>mpremote</code>. The camera and the soil sensor share one I2C bus at different addresses, so both stay connected at once.</p>
+    <div class="gal" id="gal"></div>
+    <div class="pins" id="pins"></div>
+    <div class="legend"><i class="an">Analog</i><i class="i2c">I2C</i><i class="spi">SPI</i><i class="pw">Power</i></div>
+  </div>
+</section>
+
+<!-- Results -->
+<section id="results" class="band">
+  <div class="wrap">
+    <h2>Every sensor reads, uploads and survives a Wi‑Fi drop</h2>
+    <p class="lead" style="margin-top:14px">Light, water level, soil moisture, temperature, battery voltage and photos all reach Adafruit IO, and the Plant Tracker website charts them live with alerts.</p>
+    <div class="res">
+      <div class="box">
+        <h3>Water level sensor calibration</h3>
+        <p>Raw reading on the 0–4095 ADC, measured by dipping the sensor. Red lines are our Low (200) and Good (600) limits.</p>
+        <div id="water"></div>
+        <div class="rng"><span></span><div class="ticks" id="wTicks"></div><b></b></div>
+      </div>
+      <div class="box">
+        <h3>First soil reading: 1015 at ~26 °C</h3>
+        <p>Just inside the OK band. The sensor runs from ~200 in open air to ~2000 in soaked soil.</p>
+        <div class="scale">
+          <div class="mark" id="soilMark">1015</div>
+          <div class="zones" id="soilZones"></div>
+        </div>
+        <div class="ticks" id="sTicks"></div>
+      </div>
+      <div class="box">
+        <h3>Gemini identifies the plant from each new photo</h3>
+        <p>The Plant Tracker website sends the newest camera photo to Gemini and shows what comes back on the plant card. Until there are enough soil readings, it also uses Gemini’s watering interval to say when to water next.</p>
+        <div class="gem">
+          <div><b>Name</b><small>what plant it is</small></div>
+          <div><b>Watering</b><small>every how many days</small></div>
+          <div><b>Light</b><small>how much it needs</small></div>
+          <div><b>Health</b><small>how it looks in the photo</small></div>
+        </div>
+      </div>
+      <div class="box">
+        <h3>The watering station</h3>
+        <p>The pump sits at the bottom of the reservoir cup next to the water level sensor, and the tubing runs to the pot.</p>
+        <button class="shot" data-full="images/water_pump.jpg" data-cap="The pump and water level sensor in the reservoir cup, with the plant and breadboard behind"><img class="photo" src="images/water_pump.jpg" alt="Clear plastic cup with a submerged pump, tubing and a red water level sensor, plant and breadboard behind it" loading="lazy" style="object-position:50% 72%;aspect-ratio:12/5"></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- References -->
+<section id="references" class="band field">
+  <div class="wrap">
+    <h2>References</h2>
+    <ol class="refs" id="refs"></ol>
+  </div>
+</section>
+
+<!-- Team -->
+<section id="team" class="band">
+  <div class="wrap">
+    <h2>Our team</h2>
+    <div class="team">
+      <div class="mem"><div class="av" style="background:var(--lime)">LA</div><div><h3>Lamees Alwasil</h3><p>Columbia University</p></div></div>
+      <div class="mem"><div class="av" style="background:var(--sun)">KV</div><div><h3>Kristine Vergara</h3><p>Columbia University</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- Contact -->
+<section id="contact" class="band contact">
+  <div class="wrap split">
+    <div><h2>Keep a plant alive with us</h2></div>
+    <div>
+      <p>Columbia University, <a href="http://www.ee.columbia.edu">Department of Electrical Engineering</a></p>
+      <a class="cta" href="https://github.com/kristinevergara/AIot">See the code on GitHub</a>
+    </div>
+  </div>
+</section>
+
+<dialog id="lb" aria-label="Photo"><button>Close</button><img alt=""><p></p></dialog>
+
+<footer><div class="wrap">© 2026 Smart Plant Care Monitor, EECS E4764 IoT project.</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Same limits as main.py
+const lightStatus = v => v < 30 ? 'Too Dark' : v > 800 ? 'Too Bright' : 'Perfect Light';
+const waterStatus = v => v < 200 ? 'Low' : v > 600 ? 'Good' : 'Fine';
+const soilStatus  = v => v < 1000 ? 'Dry' : v > 1500 ? 'Very Wet' : 'OK';
+const tone = s => ({'Perfect Light':'','Good':'','Fine':'warn','OK':'','Too Dark':'bad','Too Bright':'warn','Low':'bad','Dry':'bad','Very Wet':'warn'}[s]);
+
+const START = {day:12, health:86, soil:1180, light:420, tank:760, on:true, dead:false,
+  log:[['','Connected to Wi-Fi!'],['','Camera ready.'],['p','Photo taken and uploaded.'],['','day 11  soil 960 (Dry)  tank 880 (Good)  light 430 (Perfect Light)'],['p','Pump: Watered for 2s'],['','day 12  soil 1180 (OK)  tank 760 (Good)  light 420 (Perfect Light)']]};
+let S = JSON.parse(JSON.stringify(START));
+let busy = false;
+
+// Sun rays
+$('rays').innerHTML = Array.from({length:10}, (_, i) => { const a = i * 36 * Math.PI / 180; return `<line x1="${Math.cos(a)*52}" y1="${Math.sin(a)*52}" x2="${Math.cos(a)*66}" y2="${Math.sin(a)*66}"/>`; }).join('');
+
+// Snake plant leaves: angle, height
+const LEAVES = [[-30,150],[-19,205],[-8,250],[3,275],[13,230],[24,190],[34,140]];
+$('leaves').innerHTML = LEAVES.map(([a, L], i) => {
+  const bands = [0.25, 0.45, 0.65].map(f => `<path d="M-8,${-L*f} q8,-5 16,0" stroke="#bfe08a" stroke-width="3" fill="none" opacity=".45"/>`).join('');
+  return `<g data-a="${a}"><path class="lf" d="M-11,0 C-24,${-L*.35} -12,${-L*.8} 0,${-L} C12,${-L*.8} 24,${-L*.35} 11,0 Z" stroke="#d9e36a" stroke-width="2.5"/>${bands}</g>`;
+}).join('');
+
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+
+function mood() {
+  if (S.dead) return ['It didn’t make it', 'Turn the monitor on and try again'];
+  const s = soilStatus(S.soil), l = lightStatus(S.light);
+  if (s === 'Dry') return ['Thirsty', S.on && S.tank < 200 ? 'Tank is low: refill it' : 'Soil is dry'];
+  if (s === 'Very Wet') return ['Drowning', 'Roots need air'];
+  if (l === 'Too Dark') return ['Needs light', 'Open the blinds'];
+  if (l === 'Too Bright') return ['Sunburnt', 'Move it out of direct sun'];
+  if (S.health < 50) return ['Recovering', 'Conditions are good now'];
+  return ['Thriving', 'All readings in range'];
+}
+
+function render() {
+  $('light').value = S.light; $('soilR').value = S.soil; $('tank').value = S.tank; $('mon').checked = S.on;
+  [['light', S.light, lightStatus], ['soil', S.soil, soilStatus], ['tank', S.tank, waterStatus]].forEach(([k, v, f]) => {
+    $(k + 'V').textContent = v; const st = f(v), c = $(k + 'S'); c.textContent = st; c.className = 'chip ' + (tone(st) || '');
+  });
+  $('monChip').textContent = S.on ? 'Watching' : 'Off'; $('monChip').className = 'chip ' + (S.on ? '' : 'bad');
+  // scene
+  const dark = Math.max(0, 1 - S.light / 250);
+  $('night').setAttribute('opacity', (dark * 0.6).toFixed(2));
+  $('sun').setAttribute('opacity', Math.min(1, 0.15 + S.light / 700).toFixed(2));
+  const wet = (S.soil - 200) / 1800;
+  $('soil').setAttribute('fill', mix('#b88a58', '#2e1c10', wet));
+  const h = Math.max(0, Math.min(1, S.tank / 1200)) * 116;
+  $('tankWater').setAttribute('y', 424 - h); $('tankWater').setAttribute('height', h);
+  const thirst = Math.max(0, (1000 - S.soil) / 800), sog = Math.max(0, (S.soil - 1500) / 500), hl = S.health / 100;
+  const droop = (1 - hl) * 38 + thirst * 14 + sog * 8 + (S.light < 30 ? 6 : 0);
+  const shrink = 1 - (1 - hl) * 0.28 - thirst * 0.1;
+  const col = S.dead ? '#7a5a2e' : hl > 0.6 ? mix('#2e7d3f', '#7d9a3a', (1 - hl) / 0.4 * 0.6 + thirst * 0.4) : mix('#8a9a3a', '#8a6a30', 1 - hl / 0.6);
+  document.querySelectorAll('#leaves g').forEach(g => {
+    const a = +g.dataset.a, sign = a < 0 ? -1 : 1;
+    g.setAttribute('transform', `rotate(${(a * (1 + droop / 40) + sign * droop).toFixed(1)}) scale(1 ${shrink.toFixed(2)})`);
+    g.querySelector('.lf').setAttribute('fill', col);
+  });
+  const [m, sub] = mood();
+  $('mood').innerHTML = `${esc(m)}<small>Day ${S.day} · ${esc(sub)}</small>`;
+  $('hpV').textContent = Math.round(S.health) + '%';
+  $('hp').style.width = S.health + '%';
+  $('hp').style.background = S.health > 60 ? 'var(--lime)' : S.health > 30 ? 'var(--sun)' : 'var(--clay)';
+  $('log').innerHTML = S.log.slice(-40).map(([c, t]) => `<span class="${c}">${esc(t)}</span>`).join('\n');
+  $('log').scrollTop = 1e6;
+  ['dayB', 'weekB', 'fillB', 'resetB'].forEach(id => $(id).disabled = busy);
+}
+
+function pour() { const f = $('scene'); f.classList.remove('pour'); void f.offsetWidth; f.classList.add('pour'); }
+
+function day() {
+  S.day++;
+  S.soil = Math.max(200, Math.round(S.soil - 70 - S.light * 0.07));
+  if (S.on && !S.dead && soilStatus(S.soil) === 'Dry') {
+    if (S.tank < 200) S.log.push(['w', 'Soil is dry but the water tank is LOW - refill it! (pump not run)']);
+    else { S.soil = Math.min(2000, S.soil + 450); S.tank = Math.max(0, S.tank - 120); S.log.push(['p', 'Pump: Watered for 2s']); pour(); }
+  }
+  if (!S.dead) {
+    let d = 6;
+    if (S.soil < 1000) d = -(1000 - S.soil) / 35;
+    else if (S.soil > 1500) d = -(S.soil - 1500) / 45;
+    if (S.light < 30) d -= 9; else if (S.light > 800) d -= 6;
+    S.health = Math.max(0, Math.min(100, S.health + d));
+    if (S.health === 0) { S.dead = true; S.log.push(['w', 'Plant health reached 0.']); }
+  }
+  S.log.push(['', `day ${S.day}  soil ${S.soil} (${soilStatus(S.soil)})  tank ${S.tank} (${waterStatus(S.tank)})  light ${S.light} (${lightStatus(S.light)})`]);
+  render();
+}
+
+function week() {
+  if (busy) return; busy = true; let n = 0; render();
+  const step = () => { day(); if (++n < 7) setTimeout(step, 380); else { busy = false; render(); } };
+  step();
+}
+
+$('light').oninput = e => { S.light = +e.target.value; render(); };
+$('soilR').oninput = e => { S.soil = +e.target.value; render(); };
+$('tank').oninput = e => { S.tank = +e.target.value; render(); };
+$('mon').onchange = e => { S.on = e.target.checked; S.log.push(['', S.on ? 'Monitor on.' : 'Monitor off: nobody is watching the plant.']); render(); };
+$('dayB').onclick = day;
+$('weekB').onclick = week;
+$('fillB').onclick = () => { S.tank = 1200; S.log.push(['', 'Tank refilled.']); render(); };
+$('resetB').onclick = () => { S = JSON.parse(JSON.stringify(START)); render(); };
+
+// Motivation cards
+const CARDS = [
+  {q:'I forgot to water it', by:'Soil moisture sensor', a:'Below 1000 the soil reads Dry and the pump gives it 2 seconds of water.', set:{on:false, soil:900}, run:true},
+  {q:'I watered it too much', by:'Soil moisture sensor', a:'Above 1500 the soil reads Very Wet. The pump stays off and the website shows an alert.', set:{soil:1900}},
+  {q:'It lived in a dark corner', by:'Light sensor', a:'The board averages 20 light samples and flags anything under 30 as Too Dark.', set:{light:10}},
+  {q:'I went on vacation', by:'Water level sensor', a:'It waters on its own and warns you before the tank runs dry, so the pump never runs empty.', set:{on:true, soil:1050, tank:450}, run:true},
+  {q:'I didn’t know what it needed', by:'Camera + Gemini', a:'A photo goes to Gemini, which names the plant and says how often to water and how much light it likes.', link:'#results'},
+  {q:'The Wi-Fi went down', by:'Offline logging', a:'Readings are saved to CSV files on the board and Wi-Fi is retried every 30 seconds.', link:'#system'}
+];
+$('cards').innerHTML = CARDS.map((c, i) => `<div class="card"><h3>${esc(c.q)}</h3><span class="by">Caught by: ${esc(c.by)}</span><p>${esc(c.a)}</p>${c.link ? `<a class="btn" href="${c.link}">See how it works</a>` : `<button data-i="${i}">Try it above</button>`}</div>`).join('');
+$('cards').onclick = e => {
+  const b = e.target.closest('button[data-i]'); if (!b || busy) return;
+  const c = CARDS[+b.dataset.i];
+  S = Object.assign(JSON.parse(JSON.stringify(START)), c.set);
+  S.log.push(['w', 'Scenario: ' + c.q.toLowerCase()]);
+  render(); $('top').scrollIntoView();
+  if (c.run) setTimeout(week, 600);
+};
+
+// Architecture
+const ico = {
+  sensor:'<path d="M20 34V14M12 22c0-6 3-10 8-12 5 2 8 6 8 12" fill="none" stroke="#2e7d3f" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="34" r="3" fill="#2f8fe0"/>',
+  chip:'<rect x="10" y="10" width="20" height="20" rx="3" fill="none" stroke="#2e7d3f" stroke-width="3"/><path d="M15 5v5M20 5v5M25 5v5M15 30v5M20 30v5M25 30v5M5 15h5M5 25h5M30 15h5M30 25h5" stroke="#2e7d3f" stroke-width="2.5"/>',
+  cloud:'<path d="M12 30h17a7 7 0 0 0 0-14 9 9 0 0 0-17 2 6 6 0 0 0 0 12z" fill="none" stroke="#2f8fe0" stroke-width="3" stroke-linejoin="round"/>',
+  web:'<rect x="6" y="9" width="28" height="22" rx="3" fill="none" stroke="#2e7d3f" stroke-width="3"/><path d="M11 25l6-7 5 4 7-8" fill="none" stroke="#d0613a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>',
+  ai:'<path d="M20 6l3 9 9 3-9 3-3 9-3-9-9-3 9-3z" fill="#ffbf2e"/><circle cx="31" cy="30" r="3" fill="#2e7d3f"/>'
+};
+const STOPS = [
+  {n:'Sensors', i:'sensor', t:'Sensors read the plant', a:'Light on A3, water level on A2, soil moisture and temperature over I2C (0x36), battery voltage, and a camera over SPI + I2C (0x30).', b:'The water sensor is powered only while reading so its metal stripes don’t corrode. The camera takes one photo each time the board starts.'},
+  {n:'ESP32', i:'chip', t:'ESP32 runs main.py', a:'MicroPython loop every 10 s: average 20 light samples, read tank and soil, label each one (Dry / OK / Very Wet, Low / Fine / Good, Too Dark / Perfect / Too Bright).', b:'Decides whether to water, sends the battery level about once a minute, and streams photos in 1 KB pieces to fit in memory.'},
+  {n:'Adafruit IO', i:'cloud', t:'Adafruit IO stores every reading', a:'Feeds for light, water-tracker, soil-moisture, battery and images, plus a dashboard group for the whole plant.', b:'The images feed has history turned off so it accepts a full JPEG as one value.'},
+  {n:'Website', i:'web', t:'Plant Tracker website', a:'Shows the latest readings, alerts for dry soil or an empty tank, and charts for the last hour, day or week.', b:'Charts shade the "needs attention" ranges. Keys are entered once in Settings and stay in that browser only.'},
+  {n:'Gemini', i:'ai', t:'Gemini reads the photo', a:'The newest photo is sent to Gemini, which names the plant and describes its health.', b:'It returns care needs such as days between waterings and light level, which the website uses for reminders.'}
+];
+$('route').insertAdjacentHTML('beforeend', STOPS.map((s, i) => `<button class="stn" data-i="${i}" aria-pressed="false"><span class="ico"><svg viewBox="0 0 40 40" aria-hidden="true">${ico[s.i]}</svg></span><span>${esc(s.n)}</span></button>`).join(''));
+const pick = i => {
+  document.querySelectorAll('.stn').forEach((b, j) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', i === j); });
+  const s = STOPS[i];
+  $('detail').innerHTML = `<h3>${esc(s.t)}</h3><p>${esc(s.a)}</p><p>${esc(s.b)}</p>`;
+};
+$('route').onclick = e => { const b = e.target.closest('.stn'); if (b) pick(+b.dataset.i); };
+pick(1);
+
+// Components
+const PARTS = [
+  ['Adafruit HUZZAH32 ESP32 Feather V2', 'USB (laptop or power bank)', 'Runs MicroPython, Wi-Fi and all the logic', 'V2 pin numbers differ from the original board; GPIO 2 must be set high to power the I2C pins.'],
+  ['Photoresistor light sensor', 'A3 (GPIO 39)', 'Too Dark below 30, Too Bright above 800', 'We average 20 samples per reading to smooth out flicker.'],
+  ['Water level sensor', 'A2 (GPIO 34), power from GPIO 32', 'Tank: Low below 200, Fine, Good above 600', 'Uses an ADC1 pin, which still works while Wi-Fi is on.'],
+  ['Adafruit STEMMA soil sensor (#4026)', 'I2C 0x36', 'Capacitive moisture (~200 to ~2000) and temperature', 'Its plug doesn’t fit the V2’s STEMMA QT port, so we used the loose-wire cable.'],
+  ['Arducam Mini 2MP (OV2640)', 'SPI + I2C 0x30', '640×480 JPEG of the plant', 'Needed 5 V to respond; settings kept dropping until we slowed I2C to 50 kHz and checked every write.'],
+  ['5 V relay + USB water pump', 'Relay output', '2 s of water, 5 min cooldown', 'Runs on its own USB power and never when the tank is Low.'],
+  ['10,000 mAh USB power bank', 'USB port', '5 V portable power, so it runs away from the laptop', 'Uses the same USB port as the laptop, so nothing else changes.'],
+  ['Adafruit IO + Gemini API', 'Wi-Fi', 'Cloud storage, dashboard and plant identification', 'Keys never live in the website code.']
+];
+$('parts').innerHTML = PARTS.map(r => `<tr>${r.map((c, i) => `<td data-l="${['Part','Connected to','Job','What we learned'][i]}">${esc(c)}</td>`).join('')}</tr>`).join('');
+
+// Pins
+const PINS = [
+  ['Light sensor', [['an','Signal → A3 / GPIO 39']]],
+  ['Water level', [['an','S → A2 / GPIO 34'], ['pw','+ → GPIO 32'], ['pw','– → GND']]],
+  ['Soil sensor', [['i2c','SDA → 22'], ['i2c','SCL → 20'], ['pw','VIN → 3V'], ['pw','GND']]],
+  ['Camera', [['i2c','SDA → 22'], ['i2c','SCL → 20'], ['spi','SCK → 5'], ['spi','MOSI → 19'], ['spi','MISO → 21'], ['spi','CS → 15'], ['pw','VCC → USB 5V']]],
+  ['Power', [['pw','USB → 10,000 mAh power bank']]]
+];
+$('pins').innerHTML = PINS.map(([n, ps]) => `<div class="pin"><b>${esc(n)}</b><div>${ps.map(([c, t]) => `<i class="${c}">${esc(t)}</i>`).join('')}</div></div>`).join('');
+
+// Results: water calibration ranges on 0–1300
+const MAX = 1200, pct = v => (v / MAX * 100).toFixed(1) + '%';
+const lines = `<u style="left:${pct(200)}"></u><u style="left:${pct(600)}"></u>`;
+$('water').innerHTML = [['Dry', 0, 0, '~0'], ['Just touching', 340, 460, '340–460'], ['Dipped in', 900, 1190, '900–1190']]
+  .map(([l, a, b, t]) => `<div class="rng"><span>${l}</span><div class="bar"><i style="left:${pct(a)};width:calc(${pct(b - a)} + 6px)"></i>${lines}</div><b>${t}</b></div>`).join('');
+
+// Soil zones 200–2000
+const sp = v => ((v - 200) / 1800 * 100);
+$('soilZones').innerHTML = [['Dry', 200, 1000, '#f2b39a'], ['OK', 1000, 1500, '#c3ea4f'], ['Very wet', 1500, 2000, '#9cc8ef']]
+  .map(([l, a, b, c]) => `<span style="width:${sp(b) - sp(a)}%;background:${c}">${l}</span>`).join('');
+$('soilMark').style.left = sp(1015) + '%';
+const ticks = (vals, f) => vals.map(v => `<span style="left:${f(v)}%">${v}</span>`).join("");
+$("wTicks").innerHTML = ticks([0, 200, 600, 1200], v => v / MAX * 100);
+$("sTicks").innerHTML = ticks([200, 1000, 1500, 2000], sp);
+
+
+// References
+const REFS = [
+  ['Adafruit ESP32 Feather V2 guide', 'https://learn.adafruit.com/adafruit-esp32-feather-v2'],
+  ['Adafruit STEMMA Soil Sensor guide', 'https://learn.adafruit.com/adafruit-stemma-soil-sensor-i2c-capacitive-moisture-sensor'],
+  ['ArduCAM OV2640 drivers and register tables', 'https://github.com/ArduCAM/Arduino'],
+  ['Adafruit IO HTTP API documentation', 'https://io.adafruit.com/api/docs/'],
+  ['Google Gemini API documentation', 'https://ai.google.dev/gemini-api/docs'],
+  ['MicroPython documentation', 'https://docs.micropython.org/'],
+  ['mpremote command-line tool', 'https://docs.micropython.org/en/latest/reference/mpremote.html'],
+  ['FAO AQUASTAT, global water use by sector', 'https://www.fao.org/aquastat/en/']
+];
+$('refs').innerHTML = REFS.map(([t, u]) => `<li>${esc(t)}<small><a href="${esc(u)}">${esc(u)}</a></small></li>`).join('');
+
+// Prototype photos + lightbox
+const SHOTS = [
+  ['esp_light.jpg', 'ESP32 Feather V2 and the light sensor on the breadboard', 'Breadboard with the ESP32 Feather, a small light sensor board and many jumper wires', '50% 50%'],
+  ['relay.jpg', 'The 5 V relay that switches the pump', 'Red relay board with blue screw terminals and a green status light, wired to the breadboard', '50% 50%'],
+  ['camera.jpg', 'Arducam Mini 2MP, wired for SPI and I2C', 'Hand holding the Arducam camera module with colored jumper wires', '50% 38%'],
+  ['power_bank.jpg', 'The 10,000 mAh USB power bank that keeps it running away from the laptop', 'Hand holding a speckled USB power bank showing 10000 mAh on its label', '50% 45%']
+];
+$('gal').innerHTML = SHOTS.map(([f, c, alt, pos]) => `<figure><button class="shot" data-full="images/${f}" data-cap="${esc(c)}"><img src="images/${f}" alt="${esc(alt)}" loading="lazy" style="object-position:${pos}"></button><figcaption>${esc(c)}</figcaption></figure>`).join('');
+const lb = $('lb');
+document.addEventListener('click', e => {
+  const b = e.target.closest('.shot'); if (!b || !lb.showModal) return;
+  lb.querySelector('img').src = b.dataset.full; lb.querySelector('img').alt = b.querySelector('img').alt;
+  lb.querySelector('p').textContent = b.dataset.cap; lb.showModal();
+});
+lb.addEventListener('click', e => { if (e.target === lb || e.target.closest('button')) lb.close(); });
+
+// Demo video slot: reads data-src on #video
+{
+  const v = $('video'), src = (v.dataset.src || '').trim();
+  const yt = src.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/);
+  if (yt) {
+    v.classList.add('has');
+    v.innerHTML = `<iframe src="https://www.youtube.com/embed/${yt[1]}" title="Project demo video" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen loading="lazy"></iframe>`;
+  } else if (src) {
+    v.classList.add('has');
+    v.innerHTML = '<video controls preload="metadata" playsinline></video>';
+    v.querySelector('video').src = src;
+  } else {
+    v.innerHTML = '<div class="ph"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="none" stroke="#c3ea4f" stroke-width="3"/><path d="M26 21l19 11-19 11z" fill="#c3ea4f"/></svg><b>Demo video coming soon</b>Watch the monitor water a real plant</div>';
+  }
+}
+
+// Nav highlight
+const links = [...document.querySelectorAll('nav a')];
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) links.forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + e.target.id));
+}), {rootMargin: '-45% 0px -50% 0px'});
+document.querySelectorAll('section[id]').forEach(s => spy.observe(s));
+
+render();
+}
+</script>
+</body>
+</html>
