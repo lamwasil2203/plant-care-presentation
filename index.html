@@ -84,6 +84,10 @@ button:disabled{opacity:.5;cursor:wait}
 .log .p{color:#7cc4ff}.log .w{color:#ffcf66}
 /* motivation */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:32px 56px;align-items:start}
+.farm{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:0}
+.farm li{padding:12px 0 12px 22px;border-top:1px solid var(--line);position:relative;font-size:16px;color:var(--muted)}
+.farm li::before{content:"";position:absolute;left:0;top:19px;width:10px;height:10px;border-radius:50% 0;background:var(--leaf)}
+.farm b{display:block;color:var(--ink);font-size:17px}
 .stat{font-family:Unbounded,sans-serif;font-size:clamp(56px,8vw,96px);font-weight:700;line-height:1;color:var(--leaf)}
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:36px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:8px}
@@ -313,7 +317,7 @@ footer{background:#08241a;color:#9fc2aa;font-size:14px;padding:18px max(5vw,16px
     <!-- Demo video: put a YouTube link (watch, youtu.be or embed) or a file path like videos/demo.mp4 in data-src -->
     <div class="vid">
       <h3>Demo video</h3>
-      <div class="video" id="video" data-src=""></div>
+      <div class="video" id="video" data-src="https://www.youtube.com/watch?v=SZy_OmebiYg"></div>
     </div>
   </div>
 </section>
@@ -331,6 +335,13 @@ footer{background:#08241a;color:#9fc2aa;font-size:14px;padding:18px max(5vw,16px
         <h2>Plants rarely die suddenly. They signal for days, and nobody's reading.</h2>
         <p style="margin-top:20px">Too little water, too much water, the wrong light: every one of these shows up in the soil and the air long before the leaves give up. Farmers and home growers have the same problem at different scales. Nobody can check every pot every hour, and guessing kills plants and wastes water.</p>
         <p>We wanted a small, cheap device that measures instead of guessing, waters only when the soil is actually dry, and tells you what it's doing. The same loop works for one pot on a windowsill or a greenhouse bench.</p>
+        <h3 style="margin-top:32px">Why it matters on a farm</h3>
+        <p style="margin-top:10px">Farmers feed everyone else, and many still judge their soil by eye and by schedule. A cheap sensor in each bed turns that guess into a number they can check from a phone.</p>
+        <ul class="farm">
+          <li><b>Water where it’s needed</b>Soil moisture readings show which rows are actually dry, so water goes to the crops that need it instead of the whole field.</li>
+          <li><b>Catch stress early</b>Dry soil, an empty tank or poor light shows up in the data before the leaves wilt, while it’s still cheap to fix.</li>
+          <li><b>Less lost food</b>Fewer failed crops and less wasted water mean more food from the same land, which matters more as droughts get more common and food gets scarcer.</li>
+        </ul>
       </div>
     </div>
     <h3 style="margin-top:48px">How did your last plant die?</h3>
